@@ -133,43 +133,4 @@ If the developers needs to connect to a running container for more debugging, th
 The migration to the Docker based development environment opens up the possibility to move the production environment as well to a Docker based one. 
 Docker images being built using a Dockerfile dedicated to the production environment, like ‘Dockerfile.prod’ mentioned in the previous sections, can be deployed using a Docker container orchestrator and scheduler. There are several, popular, open-source options available. What follows is a list of three of them that could fit the needs of the OpenConext user very well, with recommendations. 
 
-## Plain Kubernetes 
-The open-source, bare Kubernetes orchestrator can be deployed on physical machines in the datacenter. All the components can be installed and configured via Ansible on the nodes. 
-**Pros:**
-* Offers the most control and visibility as each component will have to be installed by the team members and intentionally set up 
-* Will generate a lot of internal knowledge on how it works, making operation and maintenance easier in the future 
-* Flexible with lots of tools and plug-ins available for it. A lot of information available. 
-**Cons: **
-* Takes a long time to learn and deploy. 
-* Very steep learning curve 
-* Very complex to set up, lots of moving parts, harder to debug 
-* No direct enterprise level support 
 
-## Rancher Kubernetes 
-Rancher, a company owned by SUSE, offers its own Kubernetes distribution, which is one of the more popular ones available. A Kubernetes distribution is similar in concept to a Linux distribution. It basically takes all the K8s components and wraps them in an easy to use package. In Rancher’s case, their product called RKE (curently at version 2) is a single binary that contains all of K8s’ components in one. This makes it much easier to deploy, manage and use. It requires that just a single binary and configuration file are deployed on all of the physical machine nodes to create a K8s based cluster, which can be achieved via Ansible. 
-**Pros: **
-* Simple to deploy and get started 
-* Easy to manage and use 
-* It is still K8s behind the scenes, so the same tools and plugins are compatible, like Helm 
-* Rancher, their own management tool and dashboard is available to install on top for better visibility and control 
-* Enterprise-level support is available from Rancher itself if needed 
-**Cons:**
-* Abstracts a lot of layers, so it is a bit of a black-box, meaning a bit less visibility and understanding into the inner workings Less chance to learn K8s itself and its components 
-* Still K8s, meaning there are still a lot of abstractions and notions to learn when deploying an application on top of it 
-
-## Hashicorp Nomad 
-Hashicorp, the company behind Vagrant, Terraform and many other DevOps tools, offers its own container orchestrator called Nomad. It is also offered as a single binary, making it easy to install, configure and operate. Same as RKE, the binary and its config file can be installed via Ansible on all physical nodes to create a cluster. The concepts on how to deploy applications on top are different from the ones Kubernetes uses. 
-**Pros:**
-* Simple to deploy, configure and set up a cluster 
-* A great ecosystem around it from Hashicorp: Terraform, Vault, Consul all integrate very well with Nomad. This makes it modular, only the tools that are required will be installed 
-* The concepts to define the applications that run on Nomad seem simpler than the ones for Kubernetes. Also the application definition files are less complex. 
-* Enterprise support from Hashicorp available if needed 
-* Can run non-Docker workloads, for example it can run a .jar file directly on the cluster 
-**Cons:**
-* The tooling and community around it is smaller than the one for Kubernetes 
-* Less use cases “in the wild” 
-
-## Conclusion 
-
-Given Kubernetes’ (or any other orchestrator’s) complexity, a solution that abstracts and takes away some of that is the recommended way to get started. Either RKE or Nomad are great 
-choices for that. Testing both of them in a production sandbox is a good way to make a decision on which one to use. In any case, the development Docker compose files won’t translate directly to an orchestrator’s application definition files. But the format is usually the same (Yaml) and a lot of the concepts are similar, making it a bit easier. 
