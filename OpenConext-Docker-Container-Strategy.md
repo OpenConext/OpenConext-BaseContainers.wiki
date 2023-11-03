@@ -1,5 +1,3 @@
-##### OpenConext Docker Container Strategy 
-
 # Introduction 
 
 This document aims to define a strategy for using Docker containers, and the tools associated 
@@ -34,20 +32,6 @@ On top of each of these official images, each of their respective Dockerfiles ad
 
 Using Docker multi-stage builds is recommended - if possible - in this process, in order for the end result to be the smallest image possible. 
 
-## Running the base Docker images 
-Having both the programming language processor (PHP-FPM / Maven) and the web server (Apache2) present in the image makes it easier for the application images to be built and run, but it does present a small issue: how should all the daemons be started at the Docker container start time. 
-Here is where a small customisation is recommended: a startup Bash script (seen in the structure above as ‘start.sh’). This script starts all the daemons in sequence and could be adapted to perform any other runtime operations. A simple example for the ‘php-fpm72-apache’ image:  
-```
-#!/usr/bin/env bash
-set -e
-###  Start PHP-FPM
-/usr/bin/php-fpm -D
-### Start Apache2
-/usr/bin/apachectl -D FOREGROUND
-```
-
-PHP-Fpm and Apache2 can be configured to redirect their logs to STDOUT in the container,  making it easy for a developer to run ‘docker log -f <container_id>’ to track the logs. This (Bash) script should be copied in the image and configured as the CMD or ENTRYPOINT parameter of the Docker image, making it the default command run at the container start time.  A simple startup script is preferred to something like ‘supervisor’ or any other daemon 
-management tool, in the interest of simplicity. Not only is it easier to manage, but these Docker images will be run by a Docker container orchestrator: `docker-compose` locally and a production-grade one in production. Having multiple layers of daemon management adds a lot to the complexity and difficulty in debugging issues. 
 
 ## Image build automation, tagging and storing 
 These images will be automatically built by a CI / CD system, in this case, Github Actions. 
@@ -80,32 +64,16 @@ Same as for the base images, the application ones should always be built by the 
 
 # Section 3: Building a Docker based local development environment 
 Using the Docker application images automatically built and pushed to the registry from the previous section, a local development environment can now be deployed using them. Two tools are required for the developers to install: the Docker daemon and Docker Compose.
-A ‘docker-compose.yml’ file will define how the application images are started and connected together in a coherent development environment. There are two strategies on how to define and store these files, which will be outlined in this section. 
+A ‘docker-compose.yml’ file will define how the application images are started and connected together in a coherent development environment. 
 
-## Strategy one: distributed approach 
-This strategy seems to be the one that fits SURFnet’s needs the best, by providing a lot of flexibility and control over how each development team defines its own dev environment. It is the recommended one going further. Each application Git repo hosts its own ‘docker-compose.yml’ file, preferably part of the same “docker” directory previously mentioned. This file downloads the ‘dev’ Docker image for the application currently being worked on. It will also download the ‘dev’ versions of all the other applications required by the current application to run. As not all applications require the entire suite of applications, each team will be able to define exactly what they need to start developing locally. All the Docker containers started will be attached to a Docker network managed by the Docker daemon. This network allows the containers to connect to each other in an isolated network dedicated to them, but also make themselves available to the host, the developer’s computer. The Docker compose file also defines a list of directories that will be mounted inside the current application Docker container. These directories are the source code directories, meaning it overwrites any code inside the container image with the code present on the developer’s computer, from the git repo where the commands are being run. This will give the developer the ability to work from his / her laptop, with their IDE of choice and have their code, branches, etc available in real-time to the Docker container. The daemon inside the container (PHP-FPM, NodeJS) will pick up on the changes instantly, as if they are read from the local filesystem. For Maven / Java code a rebuild of the artifact might be required. 
-**Pros:** 
-* Flexibility: each team can manage their own local dev environment based on the same common Docker images from the registry 
-* Modularity and efficiency: each application can define what other applications it needs, not bring up the entire stack 
-* Easier to define how the code is mounted in which container  
-** Cons:** 
-● Drift: the Docker compose files and all the other required configs (for haproxy, mysql, etc) will drift in each application repo, making management more difficult 
+## Strategy: centralized approach 
+In this strategy, these concepts apply: Docker compose brings up all the containers, attaches them to a network. Code is mounted from the host computer in the Docker container(s). This has been realised in the [OpenConext-devconf](https://github.com/OpenConext/OpenConext-devconf) project. 
+ This repository acts as a central store of all the local development environment files. It relies on a big, central ‘docker-compose.yml’ file that brings up the entire OpenConext stack, similar to the way it was done in the Vagrant VM. A developer setting up would clone this Git repo and start the Docker environment from it. This approach requires a bit more customisation because a script or instructions would be needed to tell Docker compose which application code to mount inside which Docker container, depending on which application is being worked on. 
 
-## Strategy two: centralized approach 
-In this strategy, the concepts from the first strategy still apply: Docker compose brings up all the containers, attaches them to a network. Code is mounted from the host computer in the Docker container(s). The difference is that this strategy requires a separate Git repository, for example 
-‘openconext-deploy-v2’. This repository acts as a central store of all the local development environment files. It relies on a big, central ‘docker-compose.yml’ file that brings up the entire OpenConext stack, similar to the way it was done in the Vagrant VM. A developer setting up would clone this Git repo and start the Docker environment from it. This approach requires a bit more customisation because a script or instructions would be needed to 
-tell Docker compose which application code to mount inside which Docker container, depending on which application is being worked on. 
-**Pros:** 
-* Easier management, as a team or person responsible for the dev environment could manage this new deploy repo and easily push changes to all the teams 
-**Cons:**
-*  More resources are required, as this approach starts up the entire OpenConext stack even if not all of it will be needed by everyone. This could result in a slower startup time 
-* Extra customisation required to define how the code is mounted Service containers 
-
-Regardless of which strategy is chosen to deploy the Docker local development environment, a number of “service containers” have to be deployed alongside them for the entire stack to function correctly. What this document defines as “service containers” are the Haproxy, MariaDB, MongoDB and Shibboleth containers. The following paragraphs define the strategy for starting them in a Docker Compose context to serve the needs of the application containers. 
+A number of “service containers” have to be deployed alongside them for the entire stack to function correctly. What this document defines as “service containers” are the Haproxy, MariaDB, MongoDB and Shibboleth containers. The following paragraphs define the strategy for starting them in a Docker Compose context to serve the needs of the application containers. 
 
 ### Haproxy 
-Either in a new “openconext-deploy” Git repository or in the ‘docker’ directory in each application Git repository, a ‘haproxy’ directory will be created. This directory contains all the config files for Haproxy and any other files required for Haproxy to work correctly in the OpenConext stack.
-The Docker Compose file creates a “service” for Haproxy that pulls the official Docker image from Docker Hub, pinned to a certain version via the Docker image tag. For example “haproxy:2.6.8”. It will then mount all the required config files in the Haproxy container. To facilitate the connection between Haproxy and all the application containers, Docker Compose will attach the Haproxy container to the same Docker network. Connecting them via a Docker network allows the containers to talk to each via DNS, as the Docker daemon provides an internal DNS service. For example an “EngineBlock” container defined as ‘openconext-engineblock’ in the compose file will be reachable by all the other containers including Haproxy - just by using the DNS name ‘openconext-engineblock’. This allows for an easy connection between Haproxy and all the application containers it serves. By maintaining a well-defined naming scheme in the Docker compose file, then the Haproxy config file can be written using the same service names. For example the entry for EngineBlock in Haproxy will look like: 
+A ‘haproxy’ directory will be created. This directory contains all the config files for Haproxy and any other files required for Haproxy to work correctly in the OpenConext stack.The Docker Compose file creates a “service” for Haproxy that pulls the official Docker image from Docker Hub, pinned to a certain version via the Docker image tag. For example “haproxy:2.6.8”. It will then mount all the required config files in the Haproxy container. To facilitate the connection between Haproxy and all the application containers, Docker Compose will attach the Haproxy container to the same Docker network. Connecting them via a Docker network allows the containers to talk to each via DNS, as the Docker daemon provides an internal DNS service. For example an “EngineBlock” container defined as ‘openconext-engineblock’ in the compose file will be reachable by all the other containers including Haproxy - just by using the DNS name ‘openconext-engineblock’. This allows for an easy connection between Haproxy and all the application containers it serves. By maintaining a well-defined naming scheme in the Docker compose file, then the Haproxy config file can be written using the same service names. For example the entry for EngineBlock in Haproxy will look like: 
 ```
 server eb openconext-engineblock:410 cookie eb check inter 8000 fall 5 rise 2 maxconn 35 
 ```
